@@ -211,12 +211,8 @@ namespace Unslop.UnityBridge.Editor.UI
             {
                 fixedItemHeight = 22,
                 selectionType = SelectionType.Single,
-                makeItem = () => new Label(),
-                bindItem = (el, i) =>
-                {
-                    var v = _versions[i];
-                    ((Label)el).text = AssetVersionDisplay.FormatListItem(v, SelectedRecommendedVersionId());
-                }
+                makeItem = MakeVersionRow,
+                bindItem = BindVersionRow
             };
             _versionList.selectedIndicesChanged += _ => UpdateDetail();
             _detailLabel = new Label("Select an asset/version.") { style = { whiteSpace = WhiteSpace.Normal, marginTop = 8 } };
@@ -395,7 +391,9 @@ namespace Unslop.UnityBridge.Editor.UI
                     flexDirection = FlexDirection.Row,
                     alignItems = Align.Center,
                     paddingLeft = 2,
-                    paddingRight = 2
+                    paddingRight = 2,
+                    overflow = Overflow.Hidden,
+                    minWidth = 0
                 }
             };
 
@@ -411,18 +409,22 @@ namespace Unslop.UnityBridge.Editor.UI
             thumb.style.backgroundColor = new Color(0.2f, 0.2f, 0.2f, 1f);
             row.Add(thumb);
 
-            var label = new Label
+            var textCol = new VisualElement
             {
-                name = "asset-label",
+                name = "asset-text",
                 style =
                 {
+                    flexDirection = FlexDirection.Column,
                     flexGrow = 1,
                     flexShrink = 1,
-                    whiteSpace = WhiteSpace.Normal,
-                    unityTextAlign = TextAnchor.MiddleLeft
+                    minWidth = 0,
+                    overflow = Overflow.Hidden,
+                    justifyContent = Justify.Center
                 }
             };
-            row.Add(label);
+            textCol.Add(MakeEllipsisLabel("asset-name", flexGrow: false));
+            textCol.Add(MakeEllipsisLabel("asset-details", flexGrow: false));
+            row.Add(textCol);
             return row;
         }
 
@@ -435,18 +437,77 @@ namespace Unslop.UnityBridge.Editor.UI
 
             var a = _assets[i];
             var thumb = el.Q<Image>("asset-thumb");
-            var label = el.Q<Label>("asset-label");
-            var rec = string.IsNullOrEmpty(a.recommended_version_id) ? "no recommended" : a.recommended_version_id;
-            if (label != null)
+            var nameLabel = el.Q<Label>("asset-name");
+            var detailsLabel = el.Q<Label>("asset-details");
+            var hasRecommended = !string.IsNullOrEmpty(a.recommended_version_id);
+            var recommendedShort = hasRecommended ? "recommended" : "no recommended";
+            if (nameLabel != null)
             {
-                label.text = $"{a.display_name}\n{a.lifecycle} | api={a.api_available} | rec={rec}";
+                nameLabel.text = a.display_name ?? string.Empty;
             }
+
+            if (detailsLabel != null)
+            {
+                detailsLabel.text = $"{a.lifecycle} | {recommendedShort}";
+            }
+
+            el.tooltip =
+                $"{a.display_name}\n{a.lifecycle} | api={a.api_available} | recommended_version_id={(hasRecommended ? a.recommended_version_id : "null")}";
 
             if (thumb != null)
             {
                 EnsureThumbnailCache();
                 thumb.image = _thumbnails.GetOrRequest(a.asset_id, a.thumbnail_url);
             }
+        }
+
+        VisualElement MakeVersionRow()
+        {
+            var label = MakeEllipsisLabel("version-label", flexGrow: true);
+            label.style.height = Length.Percent(100);
+            return label;
+        }
+
+        void BindVersionRow(VisualElement el, int i)
+        {
+            if (i < 0 || i >= _versions.Length)
+            {
+                return;
+            }
+
+            var v = _versions[i];
+            var recommendedId = SelectedRecommendedVersionId();
+            var label = el as Label ?? el.Q<Label>("version-label");
+            if (label == null)
+            {
+                return;
+            }
+
+            label.text = AssetVersionDisplay.FormatListItem(v, recommendedId);
+            label.tooltip = AssetVersionDisplay.FormatListTooltip(v, recommendedId);
+        }
+
+        static Label MakeEllipsisLabel(string name, bool flexGrow)
+        {
+            var label = new Label
+            {
+                name = name,
+                style =
+                {
+                    flexShrink = 1,
+                    minWidth = 0,
+                    overflow = Overflow.Hidden,
+                    textOverflow = TextOverflow.Ellipsis,
+                    whiteSpace = WhiteSpace.NoWrap,
+                    unityTextAlign = TextAnchor.MiddleLeft
+                }
+            };
+            if (flexGrow)
+            {
+                label.style.flexGrow = 1;
+            }
+
+            return label;
         }
 
         void EnsureThumbnailCache()
