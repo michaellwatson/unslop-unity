@@ -50,6 +50,11 @@ namespace Unslop.UnityBridge.Editor.Api
         public string physical_spec_etag;
         public string kind;
         public string project_id;
+        /// <summary>
+        /// Absolute URL to the thumbnail endpoint when a rendered still exists; null/omitted otherwise.
+        /// Clients must not follow this host blindly — request via the configured API base URL.
+        /// </summary>
+        public string thumbnail_url;
     }
 
     [Serializable]

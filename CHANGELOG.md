@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+### Added
+- Bridge catalogue asset list shows lazy-loaded thumbnails beside each row when the API provides `thumbnail_url` (fetched via the configured API base, concurrency-limited, memory-cached)
+
 ### Changed
 - Bridge catalogue version list and details show mesh tier (`High-poly` / `Game-ready`) when the API provides it, with a pipeline-origin fallback for versions without a tier, and mark the recommended version
 

@@ -45,6 +45,55 @@ namespace Unslop.UnityBridge.Editor.Api
         public Task<AssetSummaryDto> GetAssetAsync(string assetId, CancellationToken cancellationToken = default)
             => GetAsync<AssetSummaryDto>($"/assets/{Esc(assetId)}", cancellationToken);
 
+        public async Task<byte[]> TryDownloadAssetThumbnailAsync(string assetId, CancellationToken cancellationToken = default)
+        {
+            if (string.IsNullOrWhiteSpace(assetId))
+            {
+                return null;
+            }
+
+            var apiKey = _apiKeyProvider();
+            if (string.IsNullOrWhiteSpace(apiKey))
+            {
+                return null;
+            }
+
+            var path = AssetThumbnailPaths.BuildRelativePath(assetId);
+            var correlationId = Guid.NewGuid().ToString("N");
+            LastCorrelationId = correlationId;
+
+            using var request = new UnityWebRequest(_baseUrl + path, UnityWebRequest.kHttpVerbGET);
+            request.downloadHandler = new DownloadHandlerBuffer();
+            request.SetRequestHeader("Accept", "image/png, image/jpeg, */*");
+            request.SetRequestHeader("Authorization", "Bearer " + apiKey.Trim());
+            request.SetRequestHeader("X-Correlation-ID", correlationId);
+
+            var operation = request.SendWebRequest();
+            while (!operation.isDone)
+            {
+                if (cancellationToken.IsCancellationRequested)
+                {
+                    request.Abort();
+                    return null;
+                }
+
+                await Task.Yield();
+            }
+
+            var responseCorrelation = request.GetResponseHeader("X-Correlation-ID") ?? correlationId;
+            LastCorrelationId = responseCorrelation;
+            var status = (int)request.responseCode;
+            var success = request.result == UnityWebRequest.Result.Success && status >= 200 && status < 300;
+            if (!success)
+            {
+                // Missing still (404), auth, or transport errors: silent for catalogue UI.
+                return null;
+            }
+
+            var data = request.downloadHandler?.data;
+            return data == null || data.Length == 0 ? null : data;
+        }
+
         public Task<CursorPage<AssetVersionSummaryDto>> ListAssetVersionsAsync(string assetId, string cursor = null, int? limit = null, CancellationToken cancellationToken = default)
             => GetAsync<CursorPage<AssetVersionSummaryDto>>(BuildPath($"/assets/{Esc(assetId)}/versions", cursor, limit), cancellationToken);
 
