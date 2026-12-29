@@ -75,11 +75,14 @@ namespace Unslop.UnityBridge.Editor.Tests
             Assert.That(AssetVersionDisplay.ResolveTypeLabel(version), Is.Null);
             Assert.That(
                 AssetVersionDisplay.FormatListItem(version),
-                Is.EqualTo("v1 published av_1"));
+                Is.EqualTo("v1 published"));
+            Assert.That(
+                AssetVersionDisplay.FormatListTooltip(version),
+                Is.EqualTo("v1 published\nav_1"));
         }
 
         [Test]
-        public void FormatListItem_MarksRecommendedVersion()
+        public void FormatListItem_MarksRecommendedVersionWithoutUuid()
         {
             var version = new AssetVersionSummaryDto
             {
@@ -91,10 +94,13 @@ namespace Unslop.UnityBridge.Editor.Tests
 
             Assert.That(
                 AssetVersionDisplay.FormatListItem(version, "av_rec"),
-                Is.EqualTo("v3 High-poly published recommended av_rec"));
+                Is.EqualTo("v3 High-poly published recommended"));
             Assert.That(
                 AssetVersionDisplay.FormatListItem(version, "av_other"),
-                Is.EqualTo("v3 High-poly published av_rec"));
+                Is.EqualTo("v3 High-poly published"));
+            Assert.That(
+                AssetVersionDisplay.FormatListTooltip(version, "av_rec"),
+                Is.EqualTo("v3 High-poly published (recommended)\nav_rec"));
         }
 
         [Test]

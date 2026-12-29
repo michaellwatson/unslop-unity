@@ -52,7 +52,23 @@ namespace Unslop.UnityBridge.Editor.UI
             var type = ResolveTypeLabel(version);
             var typePart = string.IsNullOrEmpty(type) ? string.Empty : $" {type}";
             var recommendedPart = IsRecommended(version, recommendedVersionId) ? " recommended" : string.Empty;
-            return $"v{version.version_number}{typePart} {version.state}{recommendedPart} {version.asset_version_id}";
+            return $"v{version.version_number}{typePart} {version.state}{recommendedPart}";
+        }
+
+        /// <summary>
+        /// Full version identity for tooltips (includes UUID). Visible list text stays short via <see cref="FormatListItem"/>.
+        /// </summary>
+        public static string FormatListTooltip(AssetVersionSummaryDto version, string recommendedVersionId = null)
+        {
+            if (version == null)
+            {
+                return string.Empty;
+            }
+
+            var header = FormatDetailHeader(version, recommendedVersionId);
+            return string.IsNullOrEmpty(version.asset_version_id)
+                ? header
+                : $"{header}\n{version.asset_version_id}";
         }
 
         public static string FormatDetailHeader(AssetVersionSummaryDto version, string recommendedVersionId = null)

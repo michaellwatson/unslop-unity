@@ -9,6 +9,7 @@
 - Bridge catalogue version list and details show mesh tier (`High-poly` / `Game-ready`) when the API provides it, with a pipeline-origin fallback for versions without a tier, and mark the recommended version
 
 ### Fixed
+- Bridge Browse asset and version rows keep text inside fixed-height cells (single-line ellipsis labels; long UUIDs moved to tooltips) so thumbnails and neighbouring rows no longer overlap
 - Bridge catalogue follows cursor pagination for projects, assets, and versions so catalogues larger than one page are fully loaded (guards against repeated cursors; later-page failures do not present a partial list as complete)
 
 ## [1.0.0] - 2026-07-22
