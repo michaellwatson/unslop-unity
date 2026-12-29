@@ -20,8 +20,12 @@ namespace Unslop.UnityBridge.Editor.UI
 {
     public sealed class UnslopBridgeWindow : EditorWindow
     {
+        const float AssetRowHeight = 44f;
+        const float ThumbnailSize = AssetThumbnailCache.DisplaySizePixels;
+
         ProjectBindingService _binding;
         IUnslopApiClient _api;
+        AssetThumbnailCache _thumbnails;
         Label _authStatus;
         Label _projectStatus;
         Label _correlationStatus;
@@ -33,6 +37,7 @@ namespace Unslop.UnityBridge.Editor.UI
         ListView _versionList;
         ListView _installedList;
         Label _detailLabel;
+        string _thumbnailProjectId;
 
         ProjectDto[] _projects = Array.Empty<ProjectDto>();
         AssetSummaryDto[] _assets = Array.Empty<AssetSummaryDto>();
@@ -51,6 +56,12 @@ namespace Unslop.UnityBridge.Editor.UI
         {
             _binding = BridgeServices.CreateBindingService();
             RefreshApi();
+            EnsureThumbnailCache();
+        }
+
+        void OnDisable()
+        {
+            DisposeThumbnailCache();
         }
 
         void CreateGUI()
@@ -150,6 +161,7 @@ namespace Unslop.UnityBridge.Editor.UI
                 try
                 {
                     _binding.BindProject(_projects[idx]);
+                    ResetThumbnailsForProjectChange(_projects[idx].project_id);
                     SetMessage($"Bound '{_projects[idx].name}'.");
                     RefreshStatus();
                     _ = LoadAssetsAsync();
@@ -185,15 +197,10 @@ namespace Unslop.UnityBridge.Editor.UI
             var split = new VisualElement { style = { flexDirection = FlexDirection.Row, flexGrow = 1, marginTop = 6 } };
             _assetList = new ListView
             {
-                fixedItemHeight = 28,
+                fixedItemHeight = AssetRowHeight,
                 selectionType = SelectionType.Single,
-                makeItem = () => new Label(),
-                bindItem = (el, i) =>
-                {
-                    var a = _assets[i];
-                    var rec = string.IsNullOrEmpty(a.recommended_version_id) ? "no recommended" : a.recommended_version_id;
-                    ((Label)el).text = $"{a.display_name}\n{a.lifecycle} | api={a.api_available} | rec={rec}";
-                }
+                makeItem = MakeAssetRow,
+                bindItem = BindAssetRow
             };
             _assetList.selectedIndicesChanged += selection => _ = LoadVersionsForSelectionAsync();
             _assetList.style.width = Length.Percent(50);
@@ -339,6 +346,7 @@ namespace Unslop.UnityBridge.Editor.UI
             _projects = Array.Empty<ProjectDto>();
             _assets = Array.Empty<AssetSummaryDto>();
             _versions = Array.Empty<AssetVersionSummaryDto>();
+            ClearThumbnails();
             if (_projectList != null)
             {
                 _projectList.itemsSource = _projects;
@@ -376,6 +384,120 @@ namespace Unslop.UnityBridge.Editor.UI
         void RefreshApi()
         {
             _api = BridgeServices.CreateApiClient();
+        }
+
+        VisualElement MakeAssetRow()
+        {
+            var row = new VisualElement
+            {
+                style =
+                {
+                    flexDirection = FlexDirection.Row,
+                    alignItems = Align.Center,
+                    paddingLeft = 2,
+                    paddingRight = 2
+                }
+            };
+
+            var thumb = new Image
+            {
+                name = "asset-thumb",
+                scaleMode = ScaleMode.ScaleToFit
+            };
+            thumb.style.width = ThumbnailSize;
+            thumb.style.height = ThumbnailSize;
+            thumb.style.flexShrink = 0;
+            thumb.style.marginRight = 8;
+            thumb.style.backgroundColor = new Color(0.2f, 0.2f, 0.2f, 1f);
+            row.Add(thumb);
+
+            var label = new Label
+            {
+                name = "asset-label",
+                style =
+                {
+                    flexGrow = 1,
+                    flexShrink = 1,
+                    whiteSpace = WhiteSpace.Normal,
+                    unityTextAlign = TextAnchor.MiddleLeft
+                }
+            };
+            row.Add(label);
+            return row;
+        }
+
+        void BindAssetRow(VisualElement el, int i)
+        {
+            if (i < 0 || i >= _assets.Length)
+            {
+                return;
+            }
+
+            var a = _assets[i];
+            var thumb = el.Q<Image>("asset-thumb");
+            var label = el.Q<Label>("asset-label");
+            var rec = string.IsNullOrEmpty(a.recommended_version_id) ? "no recommended" : a.recommended_version_id;
+            if (label != null)
+            {
+                label.text = $"{a.display_name}\n{a.lifecycle} | api={a.api_available} | rec={rec}";
+            }
+
+            if (thumb != null)
+            {
+                EnsureThumbnailCache();
+                thumb.image = _thumbnails.GetOrRequest(a.asset_id, a.thumbnail_url);
+            }
+        }
+
+        void EnsureThumbnailCache()
+        {
+            if (_thumbnails != null)
+            {
+                return;
+            }
+
+            _thumbnails = new AssetThumbnailCache(() => _api ?? BridgeServices.CreateApiClient(), OnThumbnailArrived);
+            _thumbnailProjectId = _binding?.BoundProjectId;
+        }
+
+        void OnThumbnailArrived()
+        {
+            // Defer refresh so we never re-enter ListView.bindItem from a fetch completion.
+            EditorApplication.delayCall += () =>
+            {
+                if (_assetList == null || _thumbnails == null)
+                {
+                    return;
+                }
+
+                _assetList.RefreshItems();
+                Repaint();
+            };
+        }
+
+        void ResetThumbnailsForProjectChange(string projectId)
+        {
+            EnsureThumbnailCache();
+            if (string.Equals(_thumbnailProjectId, projectId, StringComparison.Ordinal))
+            {
+                return;
+            }
+
+            _thumbnails.Clear();
+            _thumbnailProjectId = projectId;
+        }
+
+        void ClearThumbnails()
+        {
+            _thumbnailProjectId = null;
+            _thumbnails?.Clear();
+        }
+
+        void DisposeThumbnailCache()
+        {
+            _thumbnailProjectId = null;
+            _thumbnails?.Dispose();
+            _thumbnails = null;
         }
 
         void RefreshStatus()
@@ -510,6 +632,8 @@ namespace Unslop.UnityBridge.Editor.UI
 
                 PersistApiBaseFromField();
                 RefreshApi();
+                EnsureThumbnailCache();
+                ResetThumbnailsForProjectChange(projectId);
                 var assets = await CursorPagination.FetchAllAsync(
                     (cursor, limit, ct) => _api.ListProjectAssetsAsync(projectId, cursor, limit, ct)).ConfigureAwait(true);
                 await ContinueOnMainThread(() =>
