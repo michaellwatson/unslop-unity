@@ -440,7 +440,6 @@ namespace Unslop.UnityBridge.Editor.UI
             var nameLabel = el.Q<Label>("asset-name");
             var detailsLabel = el.Q<Label>("asset-details");
             var hasRecommended = !string.IsNullOrEmpty(a.recommended_version_id);
-            var recommendedShort = hasRecommended ? "recommended" : "no recommended";
             if (nameLabel != null)
             {
                 nameLabel.text = a.display_name ?? string.Empty;
@@ -448,7 +447,9 @@ namespace Unslop.UnityBridge.Editor.UI
 
             if (detailsLabel != null)
             {
-                detailsLabel.text = $"{a.lifecycle} | {recommendedShort}";
+                detailsLabel.text = hasRecommended
+                    ? (a.lifecycle ?? string.Empty)
+                    : $"{a.lifecycle} | no recommended version";
             }
 
             el.tooltip =
