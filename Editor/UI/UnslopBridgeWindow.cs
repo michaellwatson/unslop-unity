@@ -208,7 +208,7 @@ namespace Unslop.UnityBridge.Editor.UI
                 bindItem = (el, i) =>
                 {
                     var v = _versions[i];
-                    ((Label)el).text = $"v{v.version_number} {v.state} {v.asset_version_id}";
+                    ((Label)el).text = AssetVersionDisplay.FormatListItem(v, SelectedRecommendedVersionId());
                 }
             };
             _versionList.selectedIndicesChanged += _ => UpdateDetail();
@@ -598,7 +598,19 @@ namespace Unslop.UnityBridge.Editor.UI
             }
 
             var v = _versions[vIdx];
-            _detailLabel.text = $"{asset.display_name}\nv{v.version_number} {v.state}\n{v.asset_version_id}\nmanifest={v.manifest_sha256}\npipeline={v.pipeline_origin}\npublished={v.published_at}";
+            _detailLabel.text =
+                $"{asset.display_name}\n{AssetVersionDisplay.FormatDetailHeader(v, asset.recommended_version_id)}\n{v.asset_version_id}\nmanifest={v.manifest_sha256}\npipeline={v.pipeline_origin}\npublished={v.published_at}";
+        }
+
+        string SelectedRecommendedVersionId()
+        {
+            var aIdx = _assetList != null ? _assetList.selectedIndex : -1;
+            if (aIdx < 0 || aIdx >= _assets.Length)
+            {
+                return null;
+            }
+
+            return _assets[aIdx].recommended_version_id;
         }
 
         async Task InstallSelectedAsync()

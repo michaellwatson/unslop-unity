@@ -1,5 +1,10 @@
 # Changelog
 
+## [Unreleased]
+
+### Changed
+- Bridge catalogue version list and details show mesh tier (`High-poly` / `Game-ready`) when the API provides it, with a pipeline-origin fallback for versions without a tier, and mark the recommended version
+
 ## [1.0.0] - 2026-07-22
 
 ### Added
