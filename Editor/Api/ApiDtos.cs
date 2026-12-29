@@ -64,6 +64,10 @@ namespace Unslop.UnityBridge.Editor.Api
         public string minimum_bridge_version;
         public string pipeline_origin;
         public string published_at;
+        /// <summary>Server mesh tier key: high_poly, game_ready, or null when not applicable.</summary>
+        public string mesh_tier;
+        /// <summary>Human-readable tier label from the server (e.g. High-poly, Game-ready), or null.</summary>
+        public string mesh_tier_label;
     }
 
     [Serializable]

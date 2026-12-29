@@ -208,7 +208,7 @@ namespace Unslop.UnityBridge.Editor.UI
                 bindItem = (el, i) =>
                 {
                     var v = _versions[i];
-                    ((Label)el).text = $"v{v.version_number} {v.state} {v.asset_version_id}";
+                    ((Label)el).text = AssetVersionDisplay.FormatListItem(v, SelectedRecommendedVersionId());
                 }
             };
             _versionList.selectedIndicesChanged += _ => UpdateDetail();
@@ -451,17 +451,25 @@ namespace Unslop.UnityBridge.Editor.UI
 
                 RefreshApi();
                 _binding = BridgeServices.CreateBindingService();
-                var page = await _binding.ListProjectsAsync().ConfigureAwait(true);
+                var projects = await CursorPagination.FetchAllAsync(
+                    (cursor, limit, ct) => _binding.ListProjectsAsync(cursor, limit, ct)).ConfigureAwait(true);
                 await ContinueOnMainThread(() =>
                 {
-                    _projects = page?.data?.ToArray() ?? Array.Empty<ProjectDto>();
-                    _projectList.itemsSource = _projects;
-                    _projectList.RefreshItems();
                     if (_binding.NeedsReauthentication)
                     {
+                        // Auth failed mid-catalogue: do not present a partial project list as complete.
+                        _projects = Array.Empty<ProjectDto>();
+                        _projectList.itemsSource = _projects;
+                        _projectList.RefreshItems();
                         SetMessage(_binding.LastError ?? "Authorization failed. Re-paste the key and Test Connection again.");
+                        RefreshStatus();
+                        return;
                     }
-                    else if (_projects.Length == 0)
+
+                    _projects = projects?.ToArray() ?? Array.Empty<ProjectDto>();
+                    _projectList.itemsSource = _projects;
+                    _projectList.RefreshItems();
+                    if (_projects.Length == 0)
                     {
                         SetMessage("Connected, but no projects were returned for this key.");
                     }
@@ -502,10 +510,11 @@ namespace Unslop.UnityBridge.Editor.UI
 
                 PersistApiBaseFromField();
                 RefreshApi();
-                var page = await _api.ListProjectAssetsAsync(projectId).ConfigureAwait(true);
+                var assets = await CursorPagination.FetchAllAsync(
+                    (cursor, limit, ct) => _api.ListProjectAssetsAsync(projectId, cursor, limit, ct)).ConfigureAwait(true);
                 await ContinueOnMainThread(() =>
                 {
-                    _assets = page?.data?.ToArray() ?? Array.Empty<AssetSummaryDto>();
+                    _assets = assets?.ToArray() ?? Array.Empty<AssetSummaryDto>();
                     _assetList.itemsSource = _assets;
                     _assetList.RefreshItems();
                     _versions = Array.Empty<AssetVersionSummaryDto>();
@@ -551,10 +560,11 @@ namespace Unslop.UnityBridge.Editor.UI
             {
                 RefreshApi();
                 var asset = _assets[idx];
-                var page = await _api.ListAssetVersionsAsync(asset.asset_id).ConfigureAwait(true);
+                var versions = await CursorPagination.FetchAllAsync(
+                    (cursor, limit, ct) => _api.ListAssetVersionsAsync(asset.asset_id, cursor, limit, ct)).ConfigureAwait(true);
                 await ContinueOnMainThread(() =>
                 {
-                    _versions = page?.data?.ToArray() ?? Array.Empty<AssetVersionSummaryDto>();
+                    _versions = versions?.ToArray() ?? Array.Empty<AssetVersionSummaryDto>();
                     _versionList.itemsSource = _versions;
                     _versionList.RefreshItems();
                     if (_versions.Length == 0)
@@ -598,7 +608,19 @@ namespace Unslop.UnityBridge.Editor.UI
             }
 
             var v = _versions[vIdx];
-            _detailLabel.text = $"{asset.display_name}\nv{v.version_number} {v.state}\n{v.asset_version_id}\nmanifest={v.manifest_sha256}\npipeline={v.pipeline_origin}\npublished={v.published_at}";
+            _detailLabel.text =
+                $"{asset.display_name}\n{AssetVersionDisplay.FormatDetailHeader(v, asset.recommended_version_id)}\n{v.asset_version_id}\nmanifest={v.manifest_sha256}\npipeline={v.pipeline_origin}\npublished={v.published_at}";
+        }
+
+        string SelectedRecommendedVersionId()
+        {
+            var aIdx = _assetList != null ? _assetList.selectedIndex : -1;
+            if (aIdx < 0 || aIdx >= _assets.Length)
+            {
+                return null;
+            }
+
+            return _assets[aIdx].recommended_version_id;
         }
 
         async Task InstallSelectedAsync()
